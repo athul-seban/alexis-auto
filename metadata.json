@@ -1,0 +1,7 @@
+{
+  "name": "Alexis Autos Limited",
+  "description": "Luxury automotive dealership and service center management system with AI assistant.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}
