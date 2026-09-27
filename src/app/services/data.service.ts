@@ -32,6 +32,16 @@ export interface Booking {
   status?: string;
 }
 
+export type Role = 'admin' | 'manager' | 'staff';
+
+export interface AdminUser {
+  id?: number;
+  username: string;
+  password?: string;
+  role: Role;
+  created_at?: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -58,11 +68,37 @@ export class DataService {
     { id: 2, customer_name: 'Jane Smith', contact: '07700900000', service_type: 'Tyre Fitting', date: '2023-10-16', status: 'approved' }
   ];
 
+  // Mock credentials map for preview environment (username -> password)
+  private mockCredentials: Record<string, string> = {
+    admin: 'admin',
+    manager: 'manager',
+    staff: 'staff'
+  };
+
+  private mockUsers: AdminUser[] = [
+    { id: 1, username: 'admin', role: 'admin', created_at: '2023-01-01' },
+    { id: 2, username: 'manager', role: 'manager', created_at: '2023-01-02' },
+    { id: 3, username: 'staff', role: 'staff', created_at: '2023-01-03' }
+  ];
+
   constructor() {}
 
   getCars(): Observable<Car[]> {
     return this.http.get<Car[]>(`${this.apiUrl}/cars`).pipe(
       catchError(() => of(this.mockCars))
+    );
+  }
+
+  createCar(car: Omit<Car, 'id'>): Observable<any> {
+    return this.http.post(`${this.apiUrl}/cars`, car).pipe(
+      catchError(() => {
+        const newCar: Car = {
+          ...car,
+          id: Math.max(0, ...this.mockCars.map(c => c.id)) + 1
+        };
+        this.mockCars.push(newCar);
+        return of({ message: 'Car added (Mock)', id: newCar.id });
+      })
     );
   }
 
@@ -96,10 +132,65 @@ export class DataService {
   login(credentials: any): Observable<any> {
     return this.http.post(`${this.apiUrl}/login`, credentials).pipe(
       catchError(() => {
-        if(credentials.username === 'admin' && credentials.password === 'admin') {
-           return of({ token: 'mock_token', user: 'admin' });
+        const { username, password } = credentials;
+        const validPassword = this.mockCredentials[username];
+        const user = this.mockUsers.find(u => u.username === username);
+        if (user && validPassword && validPassword === password) {
+          return of({ token: 'mock_token', user: user.username, role: user.role });
         }
         return of(null); // Fail
+      })
+    );
+  }
+
+  getUsers(): Observable<AdminUser[]> {
+    return this.http.get<AdminUser[]>(`${this.apiUrl}/users`).pipe(
+      catchError(() => of(this.mockUsers))
+    );
+  }
+
+  createUser(user: AdminUser): Observable<any> {
+    return this.http.post(`${this.apiUrl}/users`, user).pipe(
+      catchError(() => {
+        if (this.mockUsers.some(u => u.username === user.username)) {
+          return of({ error: true, message: 'Username already exists' });
+        }
+        const newUser: AdminUser = {
+          id: Math.max(0, ...this.mockUsers.map(u => u.id ?? 0)) + 1,
+          username: user.username,
+          role: user.role,
+          created_at: new Date().toISOString().slice(0, 10)
+        };
+        this.mockUsers.push(newUser);
+        this.mockCredentials[user.username] = user.password ?? '';
+        return of({ message: 'User created (Mock)', id: newUser.id });
+      })
+    );
+  }
+
+  updateUser(id: number, data: Partial<AdminUser>): Observable<any> {
+    return this.http.put(`${this.apiUrl}/users/${id}`, data).pipe(
+      catchError(() => {
+        this.mockUsers = this.mockUsers.map(u => u.id === id ? { ...u, ...data } : u);
+        if (data.password) {
+          const target = this.mockUsers.find(u => u.id === id);
+          if (target) this.mockCredentials[target.username] = data.password;
+        }
+        return of({ message: 'User updated (Mock)' });
+      })
+    );
+  }
+
+  deleteUser(id: number): Observable<any> {
+    return this.http.delete(`${this.apiUrl}/users/${id}`).pipe(
+      catchError(() => {
+        const target = this.mockUsers.find(u => u.id === id);
+        const remainingAdmins = this.mockUsers.filter(u => u.role === 'admin').length;
+        if (target?.role === 'admin' && remainingAdmins <= 1) {
+          return of({ error: true, message: 'Cannot delete the last admin account' });
+        }
+        this.mockUsers = this.mockUsers.filter(u => u.id !== id);
+        return of({ message: 'User deleted (Mock)' });
       })
     );
   }

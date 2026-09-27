@@ -27,9 +27,11 @@ class Database {
         $queries = [
             "CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL,
+                username TEXT NOT NULL UNIQUE,
                 password TEXT NOT NULL,
-                token TEXT
+                role TEXT NOT NULL DEFAULT 'staff',
+                token TEXT,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
             )",
             "CREATE TABLE IF NOT EXISTS cars (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -71,7 +73,12 @@ class Database {
 
         // Seed Data
         $admin_pass = password_hash('admin123', PASSWORD_DEFAULT);
-        $this->pdo->exec("INSERT INTO users (username, password) VALUES ('admin', '$admin_pass')");
+        $manager_pass = password_hash('manager123', PASSWORD_DEFAULT);
+        $staff_pass = password_hash('staff123', PASSWORD_DEFAULT);
+        $stmt = $this->pdo->prepare("INSERT INTO users (username, password, role) VALUES (?, ?, ?)");
+        $stmt->execute(['admin', $admin_pass, 'admin']);
+        $stmt->execute(['manager', $manager_pass, 'manager']);
+        $stmt->execute(['staff', $staff_pass, 'staff']);
 
         $this->pdo->exec("INSERT INTO cars (make, model, year, price, image, description, specs) VALUES 
             ('Audi', 'RS6 Avant', 2024, 112000, 'https://picsum.photos/id/111/800/600', 'The ultimate estate car.', '{\"engine\":\"4.0L V8\",\"hp\":\"600\"}'),

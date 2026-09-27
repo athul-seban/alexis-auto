@@ -80,11 +80,68 @@ switch($endpoint) {
             $user = $stmt->fetch();
             if ($user && password_verify($data['password'], $user['password'])) {
                 // Return a fake token for this demo
-                echo json_encode(['token' => 'alexis_admin_token_12345', 'user' => $user['username']]);
+                echo json_encode(['token' => 'alexis_admin_token_12345', 'user' => $user['username'], 'role' => $user['role']]);
             } else {
                 http_response_code(401);
                 echo json_encode(['message' => 'Invalid credentials']);
             }
+        }
+        break;
+
+    case 'users':
+        // Auth check needed in real app (token/role should be verified here)
+        if ($method == 'GET') {
+            $stmt = $db->query("SELECT id, username, role, created_at FROM users ORDER BY id ASC");
+            echo json_encode($stmt->fetchAll());
+        } elseif ($method == 'POST') {
+            $data = getJsonInput();
+            if (empty($data['username']) || empty($data['password']) || empty($data['role'])) {
+                http_response_code(400);
+                echo json_encode(['message' => 'username, password and role are required']);
+                break;
+            }
+            $check = $db->prepare("SELECT id FROM users WHERE username = ?");
+            $check->execute([$data['username']]);
+            if ($check->fetch()) {
+                http_response_code(409);
+                echo json_encode(['message' => 'Username already exists']);
+                break;
+            }
+            $hash = password_hash($data['password'], PASSWORD_DEFAULT);
+            $stmt = $db->prepare("INSERT INTO users (username, password, role) VALUES (?, ?, ?)");
+            $stmt->execute([$data['username'], $hash, $data['role']]);
+            echo json_encode(['message' => 'User created', 'id' => $db->lastInsertId()]);
+        } elseif ($method == 'PUT' && $id) {
+            $data = getJsonInput();
+            if (!empty($data['role'])) {
+                $stmt = $db->prepare("UPDATE users SET role = ? WHERE id = ?");
+                $stmt->execute([$data['role'], $id]);
+            }
+            if (!empty($data['password'])) {
+                $hash = password_hash($data['password'], PASSWORD_DEFAULT);
+                $stmt = $db->prepare("UPDATE users SET password = ? WHERE id = ?");
+                $stmt->execute([$hash, $id]);
+            }
+            echo json_encode(['message' => 'User updated']);
+        } elseif ($method == 'DELETE' && $id) {
+            // Prevent deleting the last remaining admin account
+            $countStmt = $db->prepare("SELECT COUNT(*) as c FROM users WHERE role = 'admin'");
+            $countStmt->execute();
+            $adminCount = $countStmt->fetch()['c'];
+
+            $targetStmt = $db->prepare("SELECT role FROM users WHERE id = ?");
+            $targetStmt->execute([$id]);
+            $target = $targetStmt->fetch();
+
+            if ($target && $target['role'] === 'admin' && $adminCount <= 1) {
+                http_response_code(400);
+                echo json_encode(['message' => 'Cannot delete the last admin account']);
+                break;
+            }
+
+            $stmt = $db->prepare("DELETE FROM users WHERE id = ?");
+            $stmt->execute([$id]);
+            echo json_encode(['message' => 'User deleted']);
         }
         break;
 
